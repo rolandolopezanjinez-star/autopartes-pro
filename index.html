@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoParts Pro — Sistema de Autopartes y Finanzas</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; }
+    header {
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .brand h1 { font-size: 1.2rem; color: var(--accent); }
+    .brand span { font-size: 0.85rem; color: var(--muted); }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    nav button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.82rem;
+      transition: 0.15s;
+    }
+    nav button:hover { border-color: var(--accent); }
+    nav button.active { background: var(--accent); color: #06202a; font-weight: 700; border-color: var(--accent); }
+    nav button.fin-btn { border-color: var(--accent-2); }
+    nav button.fin-btn.active { background: var(--accent-2); color: #052e16; border-color: var(--accent-2); }
+    main { max-width: 1200px; margin: 24px auto; padding: 0 18px 40px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .card h2 { font-size: 1.15rem; margin-bottom: 14px; color: var(--accent); }
+    .grid-form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    label { font-size: 0.82rem; color: var(--muted); }
+    input, select {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 9px 10px;
+      font-size: 0.9rem;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+    .btn-primary {
+      background: var(--accent);
+      color: #06202a;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-success {
+      background: var(--accent-2);
+      color: #052e16;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .alert {
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin-top: 12px;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .alert.ok { display: block; background: rgba(34, 197, 94, 0.15); border: 1px solid var(--accent-2); color: #86efac; }
+    .alert.err { display: block; background: rgba(239, 68, 68, 0.15); border: 1px solid var(--danger); color: #fca5a5; }
+    .table-wrap { overflow-x: auto; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: var(--panel-2); color: var(--accent); font-weight: 600; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    .chart-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 18px;
+      height: 340px;
+      position: relative;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>AutoParts Pro — Gestión de Autopartes</h1>
+      <span>Supabase conectado · 8 Tablas · Transacciones · 3 Reportes con Gráficos</span>
+    </div>
+    <nav id="nav-menu">
+      <button type="button" data-view="marcas_vehiculo" class="active">1. Marcas</button>
+      <button type="button" data-view="modelos_vehiculo">2. Modelos</button>
+      <button type="button" data-view="categorias_repuesto">3. Categorías</button>
+      <button type="button" data-view="proveedores">4. Proveedores</button>
+      <button type="button" data-view="repuestos">5. Repuestos</button>
+      <button type="button" data-view="compatibilidad_repuesto">6. Compatibilidad</button>
+      <button type="button" data-view="clientes">7. Clientes</button>
+      <button type="button" data-view="ventas_crud">8. Ventas (Tabla)</button>
+      <button type="button" data-view="transaccion_venta" class="fin-btn">💳 Transacción Venta</button>
+      <button type="button" data-view="rep1">📊 Reporte 1</button>
+      <button type="button" data-view="rep2">📊 Reporte 2</button>
+      <button type="button" data-view="rep3">📊 Reporte 3</button>
+    </nav>
+  </header>
+
+  <main>
+    <div id="global-err" class="alert"></div>
+
+    <!-- CONTENEDOR DINAMICO PARA LAS 8 TABLAS -->
+    <section id="crud-section" class="card">
+      <h2 id="crud-title">1. Marcas de Vehículo</h2>
+      <form id="crud-form"></form>
+      <div id="crud-alert" class="alert"></div>
+      <div class="table-wrap">
+        <table id="crud-table">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- VISTA FINANCIERA TRANSACCIONAL -->
+    <section id="tx-section" class="card hidden">
+      <h2>Transacción Financiera: Registrar Venta y Actualizar Stock</h2>
+      <form id="tx-form">
+        <div class="grid-form">
+          <div class="field">
+            <label for="tx-cliente">Cliente</label>
+            <select id="tx-cliente" required></select>
+          </div>
+          <div class="field">
+            <label for="tx-repuesto">Repuesto (muestra stock actual)</label>
+            <select id="tx-repuesto" required></select>
+          </div>
+          <div class="field">
+            <label for="tx-cantidad">Cantidad</label>
+            <input type="number" id="tx-cantidad" min="1" value="1" required />
+          </div>
+          <div class="field">
+            <label for="tx-metodo">Método de Pago</label>
+            <select id="tx-metodo">
+              <option value="EFECTIVO">EFECTIVO</option>
+              <option value="TARJETA">TARJETA</option>
+              <option value="TRANSFERENCIA">TRANSFERENCIA</option>
+              <option value="QR">QR</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tx-estado">Estado de Pago</label>
+            <select id="tx-estado">
+              <option value="PAGADA">PAGADA</option>
+              <option value="PENDIENTE">PENDIENTE</option>
+              <option value="ANULADA">ANULADA</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tx-concepto">Concepto</label>
+            <input type="text" id="tx-concepto" placeholder="Ej. Venta de repuestos" required />
+          </div>
+        </div>
+        <button type="submit" class="btn-success">Ejecutar Transacción de Venta</button>
+      </form>
+      <div id="tx-alert" class="alert"></div>
+      <div class="table-wrap">
+        <h3 style="margin: 18px 0 8px; font-size: 1rem; color: var(--muted);">Últimas ventas registradas</h3>
+        <table id="tx-ventas-table">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- VISTAS DE REPORTES CON GRAFICOS -->
+    <section id="report-section" class="card hidden">
+      <h2 id="report-title">Reporte</h2>
+      <div class="chart-box">
+        <canvas id="report-chart"></canvas>
+      </div>
+      <div id="report-alert" class="alert"></div>
+      <div class="table-wrap">
+        <table id="report-table">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    window.addEventListener("error", (ev) => {
+      const box = document.getElementById("global-err");
+      if (box) {
+        box.className = "alert err";
+        box.textContent = "Error de script: " + (ev.message || "Revisa la consola (F12)");
+      }
+    });
+
+    const SUPABASE_URL = "https://tdngnuwmzzkftudmejir.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_0VcEu6I0_PusGUFdS8kBww_h4M3C-sj";
+    const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+    let activeChart = null;
+
+    const schemas = {
+      marcas_vehiculo: {
+        title: "1. Marcas de Vehículo",
+        fields: [
+          { name: "nombre", label: "Nombre de Marca", type: "text", required: true },
+          { name: "pais_origen", label: "País de Origen", type: "text", required: true }
+        ]
+      },
+      modelos_vehiculo: {
+        title: "2. Modelos de Vehículo",
+        fields: [
+          { name: "id_marca", label: "ID Marca", type: "number", required: true },
+          { name: "nombre_modelo", label: "Modelo", type: "text", required: true },
+          { name: "anio_inicio", label: "Año Inicio", type: "number", required: true },
+          { name: "anio_fin", label: "Año Fin", type: "number", required: true }
+        ]
+      },
+      categorias_repuesto: {
+        title: "3. Categorías de Repuesto",
+        fields: [
+          { name: "nombre", label: "Categoría", type: "text", required: true },
+          { name: "descripcion", label: "Descripción", type: "text", required: false }
+        ]
+      },
+      proveedores: {
+        title: "4. Proveedores",
+        fields: [
+          { name: "nombre_empresa", label: "Empresa Proveedora", type: "text", required: true },
+          { name: "nit_documento", label: "NIT / Documento", type: "text", required: true },
+          { name: "telefono", label: "Teléfono", type: "text", required: false },
+          { name: "correo", label: "Correo", type: "email", required: false }
+        ]
+      },
+      repuestos: {
+        title: "5. Repuestos (Inventario)",
+        fields: [
+          { name: "id_categoria", label: "ID Categoría", type: "number", required: true },
+          { name: "id_proveedor", label: "ID Proveedor", type: "number", required: true },
+          { name: "codigo_sku", label: "Código SKU", type: "text", required: true },
+          { name: "nombre", label: "Nombre Repuesto", type: "text", required: true },
+          { name: "precio_unitario", label: "Precio Unitario", type: "number", step: "0.01", required: true },
+          { name: "stock_actual", label: "Stock Actual", type: "number", required: true }
+        ]
+      },
+      compatibilidad_repuesto: {
+        title: "6. Compatibilidad Repuesto - Modelo",
+        fields: [
+          { name: "id_repuesto", label: "ID Repuesto", type: "number", required: true },
+          { name: "id_modelo", label: "ID Modelo", type: "number", required: true },
+          { name: "observacion", label: "Observación", type: "text", required: false }
+        ]
+      },
+      clientes: {
+        title: "7. Clientes",
+        fields: [
+          { name: "nombre_completo", label: "Nombre Completo", type: "text", required: true },
+          { name: "documento_ci", label: "CI / Documento", type: "text", required: true },
+          { name: "telefono", label: "Teléfono", type: "text", required: false },
+          { name: "correo", label: "Correo", type: "email", required: false }
+        ]
+      },
+      ventas_crud: {
+        title: "8. Ventas (Registro Base de Tabla Financiera)",
+        tableName: "ventas",
+        fields: [
+          { name: "id_cliente", label: "ID Cliente", type: "number", required: true },
+          { name: "id_repuesto", label: "ID Repuesto", type: "number", required: true },
+          { name: "cantidad", label: "Cantidad", type: "number", required: true },
+          { name: "concepto", label: "Concepto", type: "text", required: true },
+          { name: "metodo_pago", label: "Método Pago (EFECTIVO/TARJETA/TRANSFERENCIA/QR)", type: "text", required: true },
+          { name: "monto_total", label: "Monto Total", type: "number", step: "0.01", required: true },
+          { name: "estado_pago", label: "Estado (PAGADA/PENDIENTE/ANULADA)", type: "text", required: true }
+        ]
+      }
+    };
+
+    function showAlert(elId, type, msg) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.className = `alert ${type}`;
+      el.textContent = msg;
+    }
+
+    function clearAlert(elId) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.className = "alert";
+      el.textContent = "";
+    }
+
+    function renderTable(tableEl, rows) {
+      const thead = tableEl.querySelector("thead");
+      const tbody = tableEl.querySelector("tbody");
+      thead.innerHTML = "";
+      tbody.innerHTML = "";
+      if (!rows || rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10" style="color: var(--muted);">Sin registros para mostrar.</td></tr>`;
+        return;
+      }
+      const cols = Object.keys(rows[0]);
+      thead.innerHTML = `<tr>${cols.map(c => `<th>${c}</th>`).join("")}</tr>`;
+      tbody.innerHTML = rows.map(r =>
+        `<tr>${cols.map(c => `<td>${r[c] ?? ""}</td>`).join("")}</tr>`
+      ).join("");
+    }
+
+    async function loadCrudView(viewKey) {
+      clearAlert("crud-alert");
+      const cfg = schemas[viewKey];
+      const realTable = cfg.tableName || viewKey;
+      document.getElementById("crud-title").textContent = cfg.title;
+
+      const form = document.getElementById("crud-form");
+      form.innerHTML = `
+        <div class="grid-form">
+          ${cfg.fields.map(f => `
+            <div class="field">
+              <label for="f_${f.name}">${f.label}</label>
+              <input id="f_${f.name}" name="${f.name}" type="${f.type}" ${f.step ? `step="${f.step}"` : ""} ${f.required ? "required" : ""} />
+            </div>
+          `).join("")}
+        </div>
+        <button type="submit" class="btn-primary">Guardar Registro</button>
+      `;
+
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        clearAlert("crud-alert");
+        if (!sb) { showAlert("crud-alert", "err", "No se cargó el SDK de Supabase."); return; }
+        const payload = {};
+        cfg.fields.forEach(f => {
+          const val = document.getElementById(`f_${f.name}`).value;
+          if (val !== "") {
+            payload[f.name] = f.type === "number" ? Number(val) : val;
+          }
+        });
+        const { error } = await sb.from(realTable).insert([payload]);
+        if (error) {
+          showAlert("crud-alert", "err", `Error al guardar: ${error.message}`);
+        } else {
+          showAlert("crud-alert", "ok", "Registro guardado correctamente en Supabase.");
+          form.reset();
+          fetchAndRenderTable(realTable, document.getElementById("crud-table"));
+        }
+      };
+
+      fetchAndRenderTable(realTable, document.getElementById("crud-table"));
+    }
+
+    async function fetchAndRenderTable(tableName, tableEl) {
+      if (!sb) {
+        showAlert("crud-alert", "err", "No se cargó el SDK de Supabase (revisa tu conexión a internet).");
+        return;
+      }
+      const { data, error } = await sb.from(tableName).select("*").limit(50);
+      if (error) {
+        showAlert("crud-alert", "err", error.message);
+        return;
+      }
+      renderTable(tableEl, data);
+    }
+
+    async function loadTxView() {
+      clearAlert("tx-alert");
+      if (!sb) { showAlert("tx-alert", "err", "No se cargó el SDK de Supabase."); return; }
+      const { data: clientes } = await sb.from("clientes").select("id_cliente, nombre_completo, documento_ci");
+      const { data: repuestos } = await sb.from("repuestos").select("id_repuesto, nombre, precio_unitario, stock_actual");
+
+      const selCli = document.getElementById("tx-cliente");
+      const selRep = document.getElementById("tx-repuesto");
+
+      selCli.innerHTML = (clientes || []).map(c =>
+        `<option value="${c.id_cliente}">#${c.id_cliente} - ${c.nombre_completo} (${c.documento_ci})</option>`
+      ).join("");
+
+      selRep.innerHTML = (repuestos || []).map(r =>
+        `<option value="${r.id_repuesto}">#${r.id_repuesto} - ${r.nombre} | Bs ${r.precio_unitario} | Stock: ${r.stock_actual}</option>`
+      ).join("");
+
+      const { data: ventas } = await sb.from("ventas").select("*").order("id_venta", { ascending: false }).limit(20);
+      renderTable(document.getElementById("tx-ventas-table"), ventas || []);
+
+      document.getElementById("tx-form").onsubmit = async (e) => {
+        e.preventDefault();
+        clearAlert("tx-alert");
+
+        const params = {
+          p_id_cliente: Number(selCli.value),
+          p_id_repuesto: Number(selRep.value),
+          p_cantidad: Number(document.getElementById("tx-cantidad").value),
+          p_concepto: document.getElementById("tx-concepto").value.trim(),
+          p_metodo_pago: document.getElementById("tx-metodo").value,
+          p_estado_pago: document.getElementById("tx-estado").value
+        };
+
+        const { data, error } = await sb.rpc("registrar_venta_autoparte", params);
+        if (error) {
+          showAlert("tx-alert", "err", `Operación revertida / Error: ${error.message}`);
+        } else {
+          const row = Array.isArray(data) ? data[0] : data;
+          showAlert(
+            "tx-alert",
+            "ok",
+            `Transacción confirmada: Venta #${row?.id_venta_generada ?? ""} | Total: ${row?.monto_cobrado ?? ""} | Stock restante: ${row?.stock_restante ?? ""}`
+          );
+          await loadTxView();
+        }
+      };
+    }
+
+    function renderChart(repKey, data) {
+      try {
+        if (typeof window.Chart === "undefined") return;
+        const ctx = document.getElementById("report-chart").getContext("2d");
+        if (activeChart) { activeChart.destroy(); }
+        if (!data || data.length === 0) return;
+
+        if (repKey === "rep1") {
+          activeChart = new Chart(ctx, {
+            type: "bar",
+            data: {
+              labels: data.map(d => `${d.categoria} (${d.estado_pago})`),
+              datasets: [{
+                label: "Ingresos Totales (Bs)",
+                data: data.map(d => Number(d.ingresos_totales || 0)),
+                backgroundColor: "rgba(56, 189, 248, 0.7)",
+                borderColor: "#38bdf8",
+                borderWidth: 1
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { labels: { color: "#f8fafc" } } },
+              scales: {
+                x: { ticks: { color: "#94a3b8" } },
+                y: { ticks: { color: "#94a3b8" } }
+              }
+            }
+          });
+        } else if (repKey === "rep2") {
+          activeChart = new Chart(ctx, {
+            type: "doughnut",
+            data: {
+              labels: data.map(d => d.cliente),
+              datasets: [{
+                label: "Monto Facturado (Bs)",
+                data: data.map(d => Number(d.monto_total_facturado || 0)),
+                backgroundColor: ["#38bdf8", "#22c55e", "#f59e0b", "#ec4899", "#8b5cf6"]
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { labels: { color: "#f8fafc" } } }
+            }
+          });
+        } else if (repKey === "rep3") {
+          activeChart = new Chart(ctx, {
+            type: "bar",
+            data: {
+              labels: data.map(d => d.proveedor),
+              datasets: [{
+                label: "Stock Disponible",
+                data: data.map(d => Number(d.stock_disponible_total || 0)),
+                backgroundColor: "rgba(34, 197, 94, 0.7)",
+                borderColor: "#22c55e",
+                borderWidth: 1
+              }]
+            },
+            options: {
+              indexAxis: "y",
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { labels: { color: "#f8fafc" } } },
+              scales: {
+                x: { ticks: { color: "#94a3b8" } },
+                y: { ticks: { color: "#94a3b8" } }
+              }
+            }
+          });
+        }
+      } catch (e) {
+        console.warn("No se pudo dibujar el gráfico:", e);
+      }
+    }
+
+    async function loadReportView(repKey) {
+      clearAlert("report-alert");
+      const map = {
+        rep1: { title: "Reporte 1 — Ingresos y Unidades por Categoría y Estado de Pago", view: "vista_reporte_1_categorias" },
+        rep2: { title: "Reporte 2 — Compras y Facturación por Cliente", view: "vista_reporte_2_clientes" },
+        rep3: { title: "Reporte 3 — Inventario, Compatibilidad y Ventas por Proveedor", view: "vista_reporte_3_proveedores" }
+      };
+      const cfg = map[repKey];
+      document.getElementById("report-title").textContent = cfg.title;
+
+      if (!sb) { showAlert("report-alert", "err", "No se cargó el SDK de Supabase."); return; }
+      const { data, error } = await sb.from(cfg.view).select("*");
+      if (error) {
+        showAlert("report-alert", "err", `Error al cargar reporte: ${error.message}`);
+        renderTable(document.getElementById("report-table"), []);
+        return;
+      }
+      renderTable(document.getElementById("report-table"), data || []);
+      renderChart(repKey, data || []);
+    }
+
+    function switchView(viewKey) {
+      document.querySelectorAll("nav button").forEach(b => {
+        b.classList.toggle("active", b.dataset.view === viewKey);
+      });
+
+      const crudSec = document.getElementById("crud-section");
+      const txSec = document.getElementById("tx-section");
+      const repSec = document.getElementById("report-section");
+
+      crudSec.classList.add("hidden");
+      txSec.classList.add("hidden");
+      repSec.classList.add("hidden");
+
+      if (viewKey === "transaccion_venta") {
+        txSec.classList.remove("hidden");
+        loadTxView();
+      } else if (viewKey === "rep1" || viewKey === "rep2" || viewKey === "rep3") {
+        repSec.classList.remove("hidden");
+        loadReportView(viewKey);
+      } else {
+        crudSec.classList.remove("hidden");
+        loadCrudView(viewKey);
+      }
+    }
+
+    document.querySelectorAll("nav button").forEach(btn => {
+      btn.addEventListener("click", () => switchView(btn.dataset.view));
+    });
+
+    switchView("marcas_vehiculo");
+  </script>
+</body>
+</html>
